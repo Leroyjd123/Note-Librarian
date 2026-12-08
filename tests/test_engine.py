@@ -211,6 +211,35 @@ def test_declined_batch_is_split_not_fatal(tmp_path, monkeypatch):
     assert not any("No result returned" in w for w in job.warnings)  # not warned twice
 
 
+def test_cells_the_job_adds_do_not_look_like_links(tmp_path, monkeypatch):
+    """Regression: the TYPE/CONFIDENCE/REVIEW cells, and TAGS on untagged rows, took the
+    hyperlink style of the row's Link cell (JWLManager exports style only that cell)."""
+    path = str(tmp_path / "wb.xlsx")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Notes"
+    ws.append(["TITLE", "NOTE", "TAGS", "COLOR", "Link"])
+    ws.append(["t2", "n2", "Faith", 4, "x"])
+    ws.append(["t3", "n3", None, 4, "y"])  # no tags yet: no TAGS cell
+    for r in (2, 3):
+        ws.cell(r, 5).hyperlink = "https://example.com"
+        ws.cell(r, 5).style = "Hyperlink"
+    wb.save(path)
+
+    def reply(rows):
+        return json.dumps({"results": [
+            {"row": r, "tags": "Faith | Hope", "type": "Note", "confidence": "HIGH"} for r in rows
+        ]})
+
+    job = _run(monkeypatch, path, FakeProvider(reply), write_type=True, write_confidence=True, write_review=True)
+    assert job.status == "done", job.error
+    ws = openpyxl.load_workbook(path)["Notes"]
+    assert [c.value for c in ws[1]][5:] == ["TYPE", "CONFIDENCE", "REVIEW"]
+    assert ws["C3"].value == "Faith | Hope" and ws["H3"].value == "No"
+    styled_as_links = [c.coordinate for row in ws.iter_rows() for c in row if c.style == "Hyperlink"]
+    assert styled_as_links == ["E2", "E3"]
+
+
 def test_blank_rows_are_not_sent_or_written(tmp_path, monkeypatch):
     path = str(tmp_path / "wb.xlsx")
     _workbook(path, [["t2", "n2", "Faith", 4], [None, None, None, None], ["t4", "", "", 4]])

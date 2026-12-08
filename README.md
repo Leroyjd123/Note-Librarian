@@ -11,6 +11,7 @@ It classifies each note, gives it a searchable **title**, assigns a meaning-base
 ## Why it's safe
 
 - Edits are surgical: only the `TITLE`, `NOTE`, `TAGS`, and `COLOR` cells that actually change are rewritten, directly in the worksheet XML. Shared strings, styles, hyperlinks, and all other rows/sheets are left untouched.
+- A rewritten cell keeps its own formatting. A cell the app adds (a new column, or `TAGS` on a row that had none) gets only its row's or column's own format, as when you type into an empty cell in Excel, and normally none. It never copies a neighbouring cell's style, so it never looks like a link.
 - Your uploaded file is never modified: processing happens on a copy, and the output is written only when the whole job succeeds — a failed job never leaves a half-edited workbook.
 - AI replies are validated before anything is written: results for rows that weren't sent are ignored, a missing or malformed field leaves that cell as it was, and colours outside 1–6 are dropped.
 - The behaviour is covered by tests (`tests/test_xlsx_io.py`).
@@ -102,6 +103,7 @@ Models change over time and depend on your account — set `model` in the UI (or
 ```
 jwl-v8-librarian/
 ├── run.py                  # launcher (python run.py)
+├── repair_link_styles.py   # one-off fix for files from earlier versions (see below)
 ├── requirements.txt
 ├── .env.example            # copy to .env and add your key
 ├── backend/
@@ -122,6 +124,16 @@ jwl-v8-librarian/
 ```bash
 pytest -q
 ```
+
+## Fixing files from earlier versions
+
+Earlier versions gave cells the app added (`TYPE`, `CONFIDENCE`, `REVIEW`, and `TAGS` on rows that had no tags) the style of the row's `Link` cell, so they showed blue and underlined. Their values were correct. To remove that look from a workbook you have already processed:
+
+```bash
+python repair_link_styles.py notes.xlsx
+```
+
+This writes `notes-repaired.xlsx` next to the original, which is left unchanged (`--out` picks another name, `--sheet` another sheet). Only the app's own columns are changed, and a cell there that really holds a hyperlink keeps its style.
 
 ---
 
